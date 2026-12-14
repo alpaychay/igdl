@@ -6,9 +6,12 @@ from urllib.parse import urlparse
 
 import instaloader
 import requests
-from flask import Flask, Response, abort, jsonify, request
+from flask import Flask, Response, abort, jsonify, request, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 app = Flask(__name__)
+# agar link download memakai https di belakang proxy hosting
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 
 loader = instaloader.Instaloader(max_connection_attempts=1, request_timeout=30)
 
@@ -68,15 +71,21 @@ def handle_error(e):
     return jsonify(error=e.description), e.code
 
 
-@app.get("/api/info")
-def info():
-    return jsonify(fetch_post(request.args.get("url", "")))
+@app.get("/api/ig")
+def instagram():
+    url = request.args.get("url", "")
+    data = fetch_post(url)
 
+    # Tanpa index: tampilkan info beserta link download tiap media
+    if "index" not in request.args:
+        for m in data["media"]:
+            m["download_url"] = url_for(
+                "instagram", url=url, index=m["index"], _external=True
+            )
+        return jsonify(data)
 
-@app.get("/api/download")
-def download():
-    data = fetch_post(request.args.get("url", ""))
-    index = request.args.get("index", 0, type=int)
+    # Dengan index: unduh file
+    index = request.args.get("index", -1, type=int)
     if not 0 <= index < len(data["media"]):
         abort(404, "Index media tidak ditemukan")
 
