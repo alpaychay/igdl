@@ -71,6 +71,31 @@ app.get("/", (req, res) => {
   });
 });
 
+// Diagnosa: /api/debug?url=<link>
+app.get("/api/debug", async (req, res) => {
+  const code = getCode(req, res);
+  if (!code) return;
+  try {
+    const r = await fetch(`https://www.instagram.com/p/${code}/embed/captioned/`, {
+      headers: { "User-Agent": UA, "Accept-Language": "en-US,en;q=0.9" },
+      redirect: "manual",
+    });
+    const html = await r.text();
+    res.json({
+      status: r.status,
+      location: r.headers.get("location"),
+      length: html.length,
+      hasVideoUrl: html.includes("video_url"),
+      hasDisplayUrl: html.includes("display_url"),
+      hasEmbeddedImage: html.includes("EmbeddedMediaImage"),
+      looksLikeLogin: /login|challenge|checkpoint/i.test(html.slice(0, 5000)),
+      snippet: html.slice(0, 600),
+    });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.get("/api/instagram", async (req, res) => {
   const code = getCode(req, res);
   if (!code) return;
